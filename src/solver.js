@@ -104,9 +104,12 @@ function solveV1(input, includeOptions) {
 export function solve(input, options = {}) {
   validateModel(input);
   if (input.format === "muster/v1") return solveV1(input, options.singleEdits);
-  const blocks = new Map(input.blocks.map((block) => [
-    block.id, interval(block.startAt, block.endAt),
-  ]));
+  // Validate all blocks above, but an unused interval must not split a
+  // conflict group or force timed search on otherwise disjoint positions.
+  const used = new Set(input.positions.map((p) => p.blockId));
+  const blocks = new Map(input.blocks
+    .filter((block) => used.has(block.id))
+    .map((block) => [block.id, interval(block.startAt, block.endAt)]));
   const times = [...blocks.values()];
   if (times.every((first, i) => times.slice(i + 1).every((other) => !overlaps(first, other)))) {
     const { assigned } = assignmentFlow(input);

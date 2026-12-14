@@ -233,4 +233,12 @@ test("overlapping distributions with a role shortage prove in the root relaxatio
   assert.equal(result.shortage.capacity, 7);
   assert.ok(!("options" in result));
   assertFeasible(input, result);
+
+  // No position uses this early interval. It cannot break the common
+  // intersection between the two shifts that actually require volunteers.
+  input.blocks.unshift(block("empty", -30, 30));
+  visits = 0;
+  const withUnused = solve(input, { budgetMs: 2, now: () => visits++ });
+  assert.deepEqual(withUnused, result);
+  assert.equal(visits, 2);
 });
