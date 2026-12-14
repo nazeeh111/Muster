@@ -2,7 +2,7 @@
 
 ## Current source · 0.2.2-dev.1
 
-Run `npm test` from a fresh checkout. The December 14 local run passed 76 tests with Node 24.14.0. The suite includes 160 small comparisons against independently enumerated edits, 90 named-block objective and capacity checks, and 120 timed objective checks. [The pantry test](../tests/pantry.test.js) checks all three alternatives against the README, the original saved proposal and the Saturday CSV.
+Run `npm test` from a fresh checkout. The December 14 local run passed 77 tests with Node 24.14.0. An out-of-order worker regression reopens a preview before the previous close event and checks the saved volunteer and retained lock. The suite includes 160 small comparisons against independently enumerated edits, 90 named-block objective and capacity checks, and 120 timed objective checks. [The pantry test](../tests/pantry.test.js) checks all three alternatives against the README, the original saved proposal and the Saturday CSV.
 
 For the [Chrome check](../CONTRIBUTING.md#browser-check), start at **Compare 3 options**. Switch to Cy on Saturday and press Escape. Check that focus returns and coverage remains 4/5. Reopen, save the confirmed change, then undo and recalculate. The reference stays unchanged and Bob stays locked. Below 761 CSS pixels the position, role, comparison and actions share a stacked row. Inspect 320, 390, 768 and 1440 pixel captures from the workflow for the exact revision under review. A local DOM replay exercised the handlers with a simulated worker boundary. That check cannot establish rendered layout, browser focus behavior or assistive technology support.
 

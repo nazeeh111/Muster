@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {example} from '../src/example.js';
+import {solve} from '../src/solver.js';
 import {MAX_INPUT_BYTES} from '../src/state.js';
 
 const source = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
@@ -194,4 +195,53 @@ test('older successful draft read cannot replace a newer chosen file', async () 
   assert.equal(h.nodes['project-json'].value, 'latest chosen text 🐝');
   assert.equal(h.confirmationCount(), 0);
   h.assertPreserved();
+});
+
+test("an earlier preview cannot replace a reopened comparison on the same revision", () => {
+  const field = () => ({
+    textContent: "", selectedIndex: 0, children: [],
+    replaceChildren(...items) { this.children = items; },
+  });
+  const dialog = { open: false, close() { this.open = false; }, showModal() { this.open = true; } };
+  const nodes = { comparison: dialog, "option-choice": field(), "option-outcome": field(),
+    "save-option": field(), "option-description": field(), solve: { focus() {} } };
+  const jobs = [], saves = [];
+  const pantry = example();
+  const result = solve(pantry, { singleEdits: true });
+  const ctx = {
+    model: pantry, result, revision: 7, clone: structuredClone, Map,
+    $: (id) => nodes[id], el: (tag, attrs, ...children) => ({ tag, attrs, children }),
+    counted: (n) => n + " reference changes", render() {}, message() {},
+    update: (model) => saves.push(model),
+    requestSolve: (model, id, done) => {
+      // Explicitly deliver replies even after termination to exercise the
+      // callback's own guard as well as cancellation at the worker boundary.
+      const job = { finish() { done({ result: solve(model, { singleEdits: true }) }); },
+        terminate() { this.stopped = true; } };
+      jobs.push(job);
+      return job;
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(segment("function distinct(", "\nfunction renderPeople()"), ctx);
+  ctx.compareOptions();
+  dialog.close(); // the native close event is queued
+  ctx.compareOptions();
+  dialog.onclose(); // delivered only after the new dialog opens
+  nodes["option-choice"].selectedIndex = 2;
+  nodes["option-choice"].onchange();
+  jobs[2].finish();
+  jobs[0].finish();
+  jobs[1].finish();
+  assert.equal(jobs[0].stopped, true);
+  assert.equal(jobs[1].stopped, true);
+  assert.match(nodes["option-description"].textContent, /Cy · add Saturday/);
+  const outcome = nodes["option-outcome"].children;
+  assert.equal(outcome[0].children[0], "5/5 filled · 0 reference changes");
+  assert.match(JSON.stringify(outcome.at(-1)), /Cy/);
+  nodes["save-option"].onclick();
+  assert.equal(saves.length, 1);
+  assert.deepEqual(saves[0].people.find((p) => p.id === "cy").availability, ["sun", "sat"]);
+  assert.equal(saves[0].positions.find((p) => p.id === "welcome").lockedPersonId, "bob");
+  assert.equal(ctx.result.objective.changes, 0);
 });

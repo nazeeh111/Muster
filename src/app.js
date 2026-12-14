@@ -512,8 +512,14 @@ function distinct(items, id, field = "label") {
     ? `${name} (${id})` : name;
 }
 
+// Native dialog close events are queued. Reopening on the same worksheet
+// revision must revoke a previous preview before that event can run.
+let activeComparison = null;
 function compareOptions() {
   if (!result?.options?.length) return;
+  activeComparison?.task?.terminate();
+  const opening = { task: null, sequence: 0 };
+  activeComparison = opening;
   const id = revision;
   const current = result;
   const dialog = $("comparison"), select = $("option-choice");
@@ -526,9 +532,9 @@ function compareOptions() {
       : `${person(personId)} · add ${distinct(model.blocks, blockId)}`;
   });
   select.replaceChildren(...titles.map((title, i) => el("option", { value: i }, title)));
-  let pending;
   function preview() {
-    pending?.terminate();
+    const sequence = ++opening.sequence;
+    opening.task?.terminate();
     save.disabled = true;
     save.onclick = null;
     if (id !== revision || current !== result) return dialog.close();
@@ -540,8 +546,11 @@ function compareOptions() {
     else who.availability.push(blockId);
     $("option-description").textContent = titles[index];
     outcome.textContent = "Calculating comparison…";
-    pending = requestSolve(next, id, ({ result: trial, error }) => {
-      if (!dialog.open || id !== revision || current !== result) return;
+    const isCurrent = () =>
+      activeComparison === opening && sequence === opening.sequence &&
+      dialog.open && index === select.selectedIndex && id === revision && current === result;
+    opening.task = requestSolve(next, id, ({ result: trial, error }) => {
+      if (!isCurrent()) return;
       if (error || trial?.assignments?.length !== current.assignments.length + 1) {
         outcome.textContent = error || "Coverage could not be verified. Close and recalculate.";
         return;
@@ -559,7 +568,7 @@ function compareOptions() {
       );
       save.disabled = false;
       save.onclick = () => {
-        if (id !== revision || current !== result || index !== select.selectedIndex) return;
+        if (!isCurrent()) return;
         dialog.close();
         update(next);
         result = trial;
@@ -570,8 +579,9 @@ function compareOptions() {
     });
   }
   dialog.onclose = () => {
-    if (dialog.open) return;
-    pending?.terminate();
+    if (dialog.open || activeComparison !== opening) return;
+    activeComparison = null;
+    opening.task?.terminate();
     save.onclick = select.onchange = dialog.onclose = null;
     select.replaceChildren();
     $("option-description").textContent = "";
