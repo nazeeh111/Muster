@@ -1,6 +1,6 @@
 # Muster
 
-Muster repairs volunteer rotas after a cancellation. Keep existing commitments locked, inspect the people who can cover a short-staffed position, and compare a new proposal with the reference schedule.
+Muster repairs volunteer rotas after a cancellation. Keep confirmed assignments locked and see which changes would actually cover another position. Preview the people affected before saving anything.
 
 [Open the worksheet](https://nazeeh111.github.io/Muster/) · [Explore the recorded example](docs/presentation/README.md) · [How the solver works](docs/mechanism.md)
 
@@ -9,7 +9,15 @@ Muster repairs volunteer rotas after a cancellation. Keep existing commitments l
   <img src="docs/presentation/capacity.png" alt="Actual synthetic pantry rota: Friday collection and Saturday delivery are both eligible for Ada, whose total assignment cap is one. Adding Saturday availability for Cy changes coverage from four of five to five of five. All five assignments are shown; Bob's welcome-desk lock stays fixed. The connecting lines show eligibility, not assignments or the full solver network.">
 </picture>
 
-**Two positions can each be fillable while their pair is not.** The [recorded native results](docs/presentation/before-result.json) identify a two-position subset with capacity one. In the [actual browser edit](docs/presentation/worksheet-desktop.png), Cy becomes available on Saturday. The repaired rota fills **5/5** positions with **zero reference changes**, retaining Bob's lock. The input change is hypothetical; it does not obtain anyone's consent.
+**One gap, three ways to cover it.** In the [pantry example](docs/presentation/before-project.json), Ada can drive on Friday or Saturday but has committed to only one shift. The initial proposal fills four of five positions. Select **Compare 3 options** to inspect each possibility without editing the rota.
+
+| If the volunteer agrees to… | Filled | Changes from the reference | Who drives Friday / Saturday |
+| --- | ---: | ---: | --- |
+| Let Ada take two assignments | 5/5 | 1 | Ada / Ada |
+| Add Friday for Cy | 5/5 | 2 | Cy / Ada |
+| Add Saturday for Cy | 5/5 | 0 | Ada / Cy |
+
+These [checked alternatives](tests/pantry.test.js) all preserve Bob’s locked welcome desk. The worksheet never contacts volunteers. Confirm a real change with the person first. The original diagram and linked captures document the Saturday case in an earlier version.
 
 [Download and reopen the complete case](https://github.com/nazeeh111/Muster/raw/94a096b1a284d16e24a7d789ab05e6d287b832f5/docs/presentation/worked-example.zip) · [Actual phone worksheet](docs/presentation/worksheet-mobile.png) · [Data, exact objectives and limits](docs/presentation/README.md)
 
@@ -28,9 +36,11 @@ Use a modern browser with JavaScript modules and Web Workers. Opening `index.htm
 
 The initial example has five positions and a cancellation. Two driver positions each have an eligible person, but that person can take only one assignment. The maximum is **four of five positions**, even though each driver position is individually fillable.
 
-1. In **Review staffing**, select **Deliver parcels**. Both Ada and Cy have the Driver role. Ada has one assignment available across the two delivery blocks. Cy is unavailable on Saturday.
-2. In this synthetic example, choose **Edit** beside Cy, check **Saturday · morning**, and save. On the same rota, choose **Calculate repair**. All five positions fill and Bob’s locked welcome-desk commitment stays in place.
-3. Compare the proposal with the reference column. Export project JSON for later editing or an assignment CSV for human review. Editing availability neither contacts anyone nor records consent.
+1. Choose **Compare 3 options**. Try Friday for Cy to see both drivers move. Close the preview with Escape. The original four-place proposal is still available for export.
+2. Reopen the preview and select **Cy · add Saturday · morning**. For this synthetic example, choose **Save confirmed change**. All five positions fill with no reference changes. **Undo** restores the previous inputs.
+3. To inspect individual eligibility, use **Review staffing** on a shortage. Edit a volunteer and choose **Calculate repair**. Export project JSON for later editing or assignment CSV for review.
+
+For **named blocks**, the comparison includes every currently unavailable block you could add for one existing volunteer and every one-assignment increase to a volunteer’s limit **that would fill one more position**. Options can involve reassigning someone elsewhere. They appear in worksheet order. An empty list rules out only those single changes. Roles, locks and positions stay fixed. Timed shifts use a separate overlap check and have no automatic edit suggestions.
 
 Use **Project setup** to add roles and time blocks, then add people and positions. Edit a position to set its reference assignment or locked commitment. In the original named-block mode, a person cannot fill two positions in the same block and blocks are assumed not to overlap. Inputs that conflict with a lock are rejected; unlock or change that commitment explicitly first.
 
@@ -48,7 +58,7 @@ The solver optimizes these objectives **in order**, not as interchangeable prefe
 
 For example, counts 2/0 have squared sum 4; counts 1/1 have sum 2. This balances **counts**, not hours, hardship or personal preferences. Locks are hard constraints and cannot be sacrificed for a better score. Multiple proposals can share the same optimum; tie-breaking is deterministic for the same input order.
 
-A shortage is a collective constraint, not a suggestion to override someone's availability. In named-block mode, the solver shows a deficient set of positions and its maximum coverage. In timed mode, it reports only a proven whole-rota coverage limit. If timed search stops before proving the best result, the feasible proposal is labeled **not proven optimal** and no shortage is certified. No suggested input edit is claimed to be a smallest repair.
+A shortage is a collective constraint, not a suggestion to override someone's availability. In named-block mode, the solver shows a deficient set of positions and its maximum coverage. In timed mode, it reports only a proven whole-rota coverage limit. If timed search stops before proving the best result, the feasible proposal is labeled **not proven optimal** and no shortage is certified. Combinations of changes are outside the comparison.
 
 Read the [mechanism walkthrough](docs/mechanism.md) for the graph, tradeoffs, example and extension boundaries.
 
@@ -78,7 +88,7 @@ Node.js 22 or later, no install step:
 npm test
 ```
 
-Tests include seeded exhaustive enumeration of tiny schedules, simultaneous positions, lock conflicts, objective ordering, shortage capacity, input validation, storage failures and CSV handling. CI runs the same suite on Node 22 and 24. The browser UI is a separate manual acceptance surface.
+Tests include seeded exhaustive enumeration of tiny schedules, simultaneous positions, lock conflicts, objective ordering, shortage capacity, input validation, storage failures and CSV handling. CI runs the same suite on Node 22 and 24. The [Chrome check](tests/browser.cjs) exercises the preview, keyboard focus, saved edit and undo at four widths on the Node 24 job. See [contributor instructions](CONTRIBUTING.md) to run it separately.
 
 Original [MIT](LICENSE) software. Muster uses established flow optimization and scheduling techniques for a small, inspectable, local repair workflow.
 

@@ -211,3 +211,34 @@ test("seeded small cases match independent exhaustive objective", () => {
     }
   }
 });
+
+
+test("overlapping distributions with a role shortage prove in the root relaxation", () => {
+  // 12 driver positions compete for 6 drivers. Seven other people qualify
+  // only for the support position. A plain headcount would miss the deficit.
+  const blocks = [block("am", 0, 120), block("brunch", 60, 180)];
+  const people = Array.from({ length: 13 }, (_, i) => ({
+    ...person("p" + i, ["am", "brunch"], 2), roles: [i < 6 ? "r" : "support"],
+  }));
+  const positions = Array.from({ length: 13 }, (_, i) => ({
+    ...position("s" + i, blocks[i % 2].id), roleId: i < 12 ? "r" : "support",
+  }));
+  const input = { ...model(blocks, people, positions),
+    roles: [...role, { id: "support", label: "Support" }] };
+  let visits = 0;
+  const result = solve(input, { budgetMs: 2, now: () => visits++, singleEdits: true });
+  assert.equal(result.optimal, true);
+  assert.equal(visits, 2); // start, root
+  assert.deepEqual(tuple(result), [6, 0, 7]);
+  assert.equal(result.shortage.capacity, 7);
+  assert.ok(!("options" in result));
+  assertFeasible(input, result);
+
+  // No position uses this early interval. It cannot break the common
+  // intersection between the two shifts that actually require volunteers.
+  input.blocks.unshift(block("empty", -30, 30));
+  visits = 0;
+  const withUnused = solve(input, { budgetMs: 2, now: () => visits++ });
+  assert.deepEqual(withUnused, result);
+  assert.equal(visits, 2);
+});
