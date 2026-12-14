@@ -287,3 +287,62 @@ test("seeded tiny cases match independent enumeration for objective and shortage
     }
   }
 });
+
+
+test("every useful one-step edit matches re-optimization by exhaustive enumeration", () => {
+  let seed = 0x329;
+  const next = (n) => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) % n;
+  for (let trial = 0; trial < 160; trial++) {
+    const input = fixture();
+    input.roles.push({ id: "host", label: "Host" });
+    input.blocks.push({ id: "pm", label: "Evening" }, { id: "mid", label: "Noon" });
+    input.people = ["a", "b", "c"].map((id) => ({
+      id, name: id, maxAssignments: next(4),
+      roles: input.roles.filter(() => next(3)).map((r) => r.id),
+      availability: input.blocks.filter(() => next(2)).map((b) => b.id),
+    }));
+    input.positions = Array.from({ length: 4 }, (_, i) => ({
+      id: "s" + i, label: "Shift", blockId: input.blocks[next(3)].id,
+      roleId: input.roles[next(2)].id, previousPersonId: input.people[next(3)].id,
+    }));
+    for (const who of input.people) {
+      const fixed = input.positions.find((p) => !p.lockedPersonId && who.maxAssignments
+        && who.availability.includes(p.blockId) && who.roles.includes(p.roleId));
+      if (fixed && next(3) === 0) fixed.lockedPersonId = who.id;
+    }
+    const before = structuredClone(input);
+    const best = exhaustive(input)[0], expected = [];
+    for (const [i, person] of input.people.entries()) {
+      for (const blockId of [...input.blocks.map((b) => b.id), null]) {
+        if (person.availability.includes(blockId)) continue;
+        const variant = structuredClone(input);
+        if (blockId) variant.people[i].availability.push(blockId);
+        else variant.people[i].maxAssignments++;
+        if (exhaustive(variant)[0] < best) expected.push({ personId: person.id, blockId });
+      }
+    }
+    const { options, ...ordinary } = solve(input, { singleEdits: true });
+    assert.deepEqual(options, expected, "edits in trial " + trial);
+    assert.deepEqual(ordinary, solve(input));
+    assert.deepEqual(input, before);
+  }
+});
+
+test("an availability edit can help through a reassignment at an already full cap", () => {
+  const input = fixture();
+  input.blocks.push({ id: "late", label: "Late" });
+  input.roles.push({ id: "packing", label: "Packing" });
+  input.positions.push({ id: "sort", label: "Sort", blockId: "late", roleId: "packing" });
+  input.people[0].roles.push("packing");
+  input.people.push({ id: "bob", name: "Bob", roles: ["driver"],
+    availability: ["morning"], maxAssignments: 1 });
+  const { options } = solve(input, { singleEdits: true });
+  assert.deepEqual(options, [{ personId: "ada", blockId: "late" }]);
+});
+
+test("one person's capacity cannot fill simultaneous jobs or exceed the model", () => {
+  const input = fixture();
+  input.positions.push({ ...input.positions[0], id: "van2" });
+  input.people[0].maxAssignments = 16;
+  assert.deepEqual(solve(input, { singleEdits: true }).options, []);
+});

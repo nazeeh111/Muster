@@ -1,4 +1,4 @@
-import { MAX_INPUT_BYTES, parseProject, STORAGE_KEY } from './state.js?v=0.2.2-dev.0&session=2';
+import { MAX_INPUT_BYTES, parseProject, STORAGE_KEY } from './state.js?v=0.2.2-dev.1&session=2';
 
 const RECORD_FORMAT = 'muster/session-v1';
 const LOCK_NAME = 'muster.project.v1.write';

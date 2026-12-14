@@ -13,23 +13,34 @@ source → position → (person, block) → person → sink
 
 A position connects to a person/block only if the person has its role and availability. The middle capacity prevents a person filling simultaneous positions. The final capacity prevents exceeding the person's whole-rota limit. Valid locks are assigned first and consume both capacities. Invalid locks are input errors, not soft preferences.
 
-`network` in [solver.js](../src/solver.js) creates this graph. `minCostMaxFlow` augments until no more positions can be filled. Prior-preserving assignment edges receive a reward larger than any possible difference in squared loads. Unit edges to the sink have successive costs `2k−1`, whose sum is a square. Together these implement the stated lexicographic objective without trading coverage for fairness.
+`network` in [flow.js](../src/flow.js) creates this graph. `minCostMaxFlow` augments until no more positions can be filled. Prior-preserving assignment edges receive a reward larger than any possible difference in squared loads. Unit edges to the sink have successive costs `2k−1`, whose sum is a square. Together these implement the stated lexicographic objective without trading coverage for fairness.
 
 The initial network is layered and acyclic, so initial shortest distances can be computed in node order. Later augmentations use reduced-cost Dijkstra with node potentials, including reverse edges that allow earlier choices to be rearranged. A greedy “first eligible person” algorithm cannot make these repairs reliably.
 
 ## The named-block explanation
 
-If coverage is incomplete, residual reachability identifies a group of unfilled or competing positions. `subsetCapacity` recomputes that group's maximum assignment count with an unweighted augmenting-path algorithm, accounting for all locked occupancy and total limits. The report gives the selected demand, maximum capacity and deficit. It is a verified deficient group for this model, not a minimum-cardinality explanation.
+The [residual graph](https://courses.csail.mit.edu/6.854/21/Notes/n07-flow_computation.html) contains forward edges with spare capacity and reverse edges for assignments we can displace. Starting at the source, mark every reachable position. This set contains every unfilled position and can include filled positions that compete for the same capacity.
 
-This matters when two people have high total limits but only one relevant time block: summing their total limits alone would overstate capacity. The person/block nodes remain in the capacity check.
+For each person, take the smaller of their remaining total cap after locks and their number of eligible, unlocked blocks in this set. Summing those values gives an upper bound. It is exact here. If the person's node is reachable, all their remaining capacity is used, since reaching the sink would contradict maximality. Reverse edges bring all their unlocked assignments into the set. Otherwise every reachable eligible unlocked block is full, since spare capacity would make that person reachable. Its assignment also lies in the set by a reverse edge. The solver checks that the resulting deficit equals the number of unfilled positions. The set need not have minimum size.
 
-In the pantry example, the selected pair demands two assignments and permits only one. Editing Cy's Saturday availability in a hypothetical copy permits both drivers and full coverage. The interface never makes that change automatically; a real coordinator must confirm actual availability separately.
+### Which single change helps?
+
+A second traversal marks nodes with a path **to** the sink. The [named-block solver](../src/solver.js) can now identify all useful edits without re-solving the rota for each candidate.
+
+- Adding an unavailable block creates a new person/block node leading to that person with capacity one. An extra assignment is possible exactly when an eligible position in that block is reachable from the source and the person can reach the sink.
+- Raising a cap by one adds a unit edge from the person to the sink. It helps exactly when the person is reachable from the source and their cap is below 16.
+
+Each edit can add at most one unit of flow. The two old parts of any new augmenting path must meet the new edge. Conversely the two reachable regions cannot intersect in an already optimal flow, so joining them gives an augmenting path. This proves the gain in coverage even if reaching the sink requires rearranging assignments. The preview then solves just the selected variant with the original priorities to find the actual moves and reference cost.
+
+Use `solve(model, { singleEdits: true })` in a module that imports the [solver](../src/solver.js). Each element in the returned `options` array has a `personId` and a `blockId`. A null block means a one-assignment cap increase. The optional field is absent on ordinary solves and all timed solves. No preview changes saved data. Only **Save confirmed change** updates availability or the limit. A new input revision invalidates the preview.
 
 ## Timed blocks (`muster/v2`)
 
 Timed projects keep the same positions, role eligibility, block availability, locks and three ordered objectives. Every block has explicit-offset start and end timestamps; positions in a block inherit that interval. The validator checks real dates and positive duration. A person cannot hold two positions whose half-open intervals overlap, even when the block IDs differ. Adjacent intervals do not conflict. Availability for one block is not inferred from another.
 
-The named-block graph alone cannot enforce arbitrary overlaps. When all timed blocks are disjoint, that graph remains valid. Otherwise, timed search uses an optimistic assignment relaxation to bound possible scores, then checks actual assigned intervals and explores conflicts until it can prove the best feasible score or reaches its search limit. A returned feasible proposal is marked unproven if that limit is reached. The original residual subset explanation does not certify interval shortages. Only a proven timed result can show a whole-rota maximum coverage and deficit. It does not name a smallest bottleneck group. The browser's outer eight-second worker limit can stop the calculation without any result.
+The named-block graph alone cannot enforce arbitrary overlaps. When all timed blocks are disjoint, that graph remains valid. Otherwise [timed search](../src/timed-solver.js) orders blocks by increasing finish time. Start a group at the first finish and keep adding blocks that start strictly before that finish. Every member contains an instant immediately before that finish, so one person can take at most one position in the group. A block that starts at or after the finish begins a new group. This keeps back-to-back shifts compatible.
+
+The shared flow solver uses one slot per person and group. Blocks in different groups can still overlap. This relaxation is optimistic, so search checks each proposed assignment against the actual intervals and branches on unresolved conflicts. It never collapses a chain of overlaps into a single shift. A returned feasible proposal is marked unproven if that limit is reached. The original residual subset explanation does not certify interval shortages. Only a proven timed result can show a whole-rota maximum coverage and deficit. It does not name a smallest bottleneck group. The browser's outer eight-second worker limit can stop the calculation without any result.
 
 ## Tradeoffs and extension points
 

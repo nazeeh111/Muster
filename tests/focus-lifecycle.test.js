@@ -46,7 +46,7 @@ test('a save-triggered rerender preserves a focused replacement control',()=>{
   const replacement={getAttribute:n=>n==='data-focus-key'?'person-edit:cy':null,focus(){doc.activeElement=this;}};
   const body={}; const doc={body,activeElement:old,hasFocus:()=>true,querySelectorAll:()=>[replacement]};
   const nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',hidden:false,disabled:false,value:'',replaceChildren(){},append(){}});return nodes.get(id);};
-  const ctx={document:doc,$:get,model:{title:'test',format:'muster/v1',blocks:[],positions:[]},result:null,history:[],synthetic:false,saveMessage:'Saved',jsonDirty:false,
+  const ctx={document:doc,$:get,model:{title:'test',format:'muster/v1',blocks:[],positions:[]},result:null,worker:null,history:[],synthetic:false,saveMessage:'Saved',jsonDirty:false,
     counted:(n,w)=>`${n} ${w}`,el:()=>({}),label:()=>'',renderExplanation:()=>{},
     renderPeople:()=>{doc.activeElement=body;},renderSetup:()=>{}};
   vm.createContext(ctx);vm.runInContext(section('function focusKey(', 'const counted')+section('function render() {','\nfunction renderExplanation()'),ctx);

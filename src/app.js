@@ -1,12 +1,12 @@
-import { validateModel } from "./model.js?v=0.2.2-dev.0";
-import { example } from "./example.js?v=0.2.2-dev.0";
+import { validateModel } from "./model.js?v=0.2.2-dev.1";
+import { example } from "./example.js?v=0.2.2-dev.1";
 import {
   STORAGE_KEY,
   MAX_INPUT_BYTES,
   parseProject,
   assignmentsCsv,
-} from "./state.js?v=0.2.2-dev.0&session=2";
-import { PlanningSession, readStoredProject } from "./session.js?v=0.2.2-dev.0";
+} from "./state.js?v=0.2.2-dev.1&session=2";
+import { PlanningSession, readStoredProject } from "./session.js?v=0.2.2-dev.1";
 
 const $ = (id) => document.getElementById(id);
 function el(tag, attrs = {}, ...children) {
@@ -30,9 +30,8 @@ let model = example(),
   result = null,
   history = [],
   worker = null,
-  timer = null,
   revision = 0,
-  saveMessage = "Example data",
+  saveMessage = "Preview only until edited",
   synthetic = true;
 let storedRaw = null,
   recovery = false,
@@ -137,7 +136,6 @@ function stop(restoreSolveFocus = false) {
   watch?.dispose();
   if (worker) worker.terminate();
   worker = null;
-  clearTimeout(timer);
   $("cancel").hidden = true;
   $("solve").disabled = false;
   if (restoreSolveFocus && watch && !watch.changed() && document.activeElement === document.body && document.hasFocus())
@@ -176,52 +174,48 @@ function calculate() {
   $("solve").disabled = true;
   if (returnToSolve) solveFocusWatch = watchFocusActivity();
   $("cancel").hidden = false;
+  worker = requestSolve(model, id, (data) => {
+    if (id !== revision) return;
+    stop(true);
+    result = data.result ?? null;
+    message(data.error ?? "", Boolean(data.error));
+    render();
+  });
+}
+
+// Each request owns its timeout and worker. A cancelled preview can never
+// replace a newer comparison or the worksheet's current proposal.
+function requestSolve(input, id, done) {
+  let task, timer, active = true;
+  function terminate() {
+    active = false;
+    clearTimeout(timer);
+    task?.terminate();
+  }
+  function finish(data) {
+    if (!active) return;
+    terminate();
+    done(data);
+  }
   try {
-    worker = new Worker(new URL("./worker.js?v=0.2.2-dev.0", import.meta.url), {
+    task = new Worker(new URL("./worker.js?v=0.2.2-dev.1", import.meta.url), {
       type: "module",
     });
+    task.onmessage = ({ data }) => { if (data.id === id) finish(data); };
+    task.onerror = () => finish({
+      error: "The solver could not load. Reload and try again. Your inputs are retained.",
+    });
+    timer = setTimeout(() => finish({
+      error: "The solver exceeded its 8-second limit. Inputs are retained. Reduce the project size and try again.",
+    }), 8000);
+    task.postMessage({ id, model: input });
+    return { terminate };
   } catch {
-    stop(true);
-    message(
-      "The solver could not start. Serve the app over HTTP using the README instructions.",
-      true,
-    );
-    render();
-    return;
+    finish({ error: "The solver could not start. Serve the app over HTTP using the README instructions." });
+    return null;
   }
-  const activeWorker = worker;
-  worker.onmessage = ({ data }) => {
-    if (data.id !== revision || worker !== activeWorker) return;
-    stop(true);
-    if (data.error) {
-      message(data.error, true);
-      render();
-      return;
-    }
-    result = data.result;
-    message("");
-    render();
-  };
-  worker.onerror = () => {
-    if (id !== revision || worker !== activeWorker) return;
-    stop(true);
-    message(
-      "The solver could not load. Reload the app; your saved inputs are retained.",
-      true,
-    );
-    render();
-  };
-  timer = setTimeout(() => {
-    revision++;
-    stop(true);
-    message(
-      "The solver exceeded its 8-second limit. Inputs are retained. Reduce the project size and try again.",
-      true,
-    );
-    render();
-  }, 8000);
-  worker.postMessage({ id, model: clone(model) });
 }
+
 function render() {
   const focusedKey = focusKey(document.activeElement);
   $("project-title").textContent = model.title;
@@ -259,7 +253,7 @@ function render() {
       const lock = el(
         "button",
         {
-          "aria-label": `${position.lockedPersonId ? "Unlock" : "Lock proposal for"} ${position.label}`,
+          "aria-label": `${position.lockedPersonId ? "Locked · unlock" : "Lock proposal for"} ${position.label}`,
           "data-focus-key": `position-lock:${position.id}`,
           class: position.lockedPersonId ? "lock-on" : "",
           disabled: !position.lockedPersonId && !proposed,
@@ -341,7 +335,11 @@ function render() {
     );
   $("result-status").textContent = result
     ? `${result.assignments.length}/${model.positions.length} filled · ${counted(result.objective.changes, "reference change")}${result.optimal === false ? " · Not proven optimal" : ""}`
-    : "Inputs changed. Recalculate to update the proposal.";
+    : worker ? "Calculating…" : "Inputs changed. Recalculate to update the proposal.";
+  const count = result?.options?.length ?? 0;
+  $("compare").hidden = !count;
+  $("compare").textContent = `Compare ${counted(count, "option")}`;
+  if (!result && $("comparison").open) $("comparison").close();
   renderExplanation();
   renderPeople();
   renderSetup();
@@ -351,10 +349,9 @@ function render() {
 function renderExplanation() {
   const area = $("explanation");
   area.replaceChildren();
-  area.classList.toggle("short", Boolean(result?.shortage));
   if (!result) {
     area.append(
-      el("h3", {}, "No current proposal"),
+      el("h2", {}, "No current proposal"),
       el("p", {}, "Calculate after editing the rota."),
     );
     if (synthetic)
@@ -369,7 +366,7 @@ function renderExplanation() {
   }
   if (result.optimal === false) {
     area.append(
-      el("h3", { class: "result-unproven" }, "Not proven optimal"),
+      el("h2", { class: "result-unproven" }, "Not proven optimal"),
       el("p", {}, "Search limit reached. A better assignment may exist."),
       el("dl", { class: "facts" },
         el("dt", {}, "Feasible coverage"),
@@ -380,9 +377,9 @@ function renderExplanation() {
   } else if (result.shortage) {
     const s = result.shortage;
     area.append(
-      el("h3", {}, s.scope === "all-positions" ? "Whole-rota limit" : "Subset limit"),
+      el("h2", {}, s.scope === "all-positions" ? "Whole-rota limit" : "Positions competing for cover"),
       el("dl", { class: "facts" },
-        el("dt", {}, "Maximum coverage"),
+        el("dt", {}, s.scope === "all-positions" ? "Maximum coverage" : "Coverage in this group"),
         el("dd", {}, `${s.capacity}/${s.demand}`),
         el("dt", {}, "Minimum unfilled"),
         el("dd", { class: "result-gap" }, s.deficit)),
@@ -390,12 +387,14 @@ function renderExplanation() {
         ? el("button", { onclick: () => showView("people") }, "Review availability")
         : positionReview(s.positionIds),
     );
+    if (result.options?.length === 0)
+      area.append(el("p", {}, "No single new availability or one-step increase in an assignment limit fills another position. Review the roster and roles."));
     if (s.scope !== "all-positions" && s.personIds.length) {
       area.append(
-        el("h4", {}, "Eligible people"),
+        el("h3", {}, "Eligible people"),
         ...s.limits.filter((x) => x.kind === "person-total").map((limit) =>
           el("details", {},
-            el("summary", {}, `${label("people", limit.personId, "name")}: ${counted(limit.remaining, "assignment")} left`),
+            el("summary", {}, `${label("people", limit.personId, "name")}: ${counted(limit.remaining, "assignment")} after locks`),
             el("ul", {}, s.limits.filter((x) => x.kind === "person-block" && x.personId === limit.personId)
               .map((x) => el("li", {}, `${label("blocks", x.blockId)}: ${x.remaining ? "one position maximum" : "occupied by a lock"}`))),
           ),
@@ -404,9 +403,11 @@ function renderExplanation() {
     } else if (s.scope !== "all-positions") {
       area.append(el("p", {}, "No eligible person is available for these positions."));
     }
+  } else if (!model.positions.length) {
+    area.append(el("h2", {}, "No positions yet"), el("p", {}, "Add a position to start the rota."));
   } else {
     area.append(
-      el("h3", {}, "Full coverage"),
+      el("h2", {}, "Full coverage"),
       el("dl", { class: "facts" },
         el("dt", {}, "Coverage"),
         el("dd", {}, `${result.assignments.length}/${model.positions.length}`),
@@ -417,7 +418,7 @@ function renderExplanation() {
 
   if (result.changes.length) {
     area.append(
-      el("h4", {}, "Changes to review"),
+      el("h3", {}, "Changes to review"),
       el(
         "ul",
         {},
@@ -501,9 +502,86 @@ function positionReview(ids) {
   select.addEventListener("change", inspect);
   inspect();
   return el("section", { class: "position-review", "aria-labelledby": "review-heading" },
-    el("h4", { id: "review-heading" }, "Review staffing"),
+    el("h3", { id: "review-heading" }, "Review staffing"),
     el("label", { for: "review-position" }, "Position in the shortage"), select, context, list);
 }
+// Labels need not be unique in an imported rota.
+function distinct(items, id, field = "label") {
+  const name = items.find((entry) => entry.id === id)[field];
+  return items.some((entry) => entry.id !== id && entry[field] === name)
+    ? `${name} (${id})` : name;
+}
+
+function compareOptions() {
+  if (!result?.options?.length) return;
+  const id = revision;
+  const current = result;
+  const dialog = $("comparison"), select = $("option-choice");
+  const save = $("save-option"), outcome = $("option-outcome");
+  const person = (who) => who ? distinct(model.people, who, "name") : "Unfilled";
+  const titles = current.options.map(({ personId, blockId }) => {
+    const who = model.people.find((p) => p.id === personId);
+    return blockId === null
+      ? `${person(personId)} · raise limit from ${who.maxAssignments} to ${who.maxAssignments + 1}`
+      : `${person(personId)} · add ${distinct(model.blocks, blockId)}`;
+  });
+  select.replaceChildren(...titles.map((title, i) => el("option", { value: i }, title)));
+  let pending;
+  function preview() {
+    pending?.terminate();
+    save.disabled = true;
+    save.onclick = null;
+    if (id !== revision || current !== result) return dialog.close();
+    const index = select.selectedIndex;
+    const { personId, blockId } = current.options[index];
+    const next = clone(model);
+    const who = next.people.find((p) => p.id === personId);
+    if (blockId === null) who.maxAssignments++;
+    else who.availability.push(blockId);
+    $("option-description").textContent = titles[index];
+    outcome.textContent = "Calculating comparison…";
+    pending = requestSolve(next, id, ({ result: trial, error }) => {
+      if (!dialog.open || id !== revision || current !== result) return;
+      if (error || trial?.assignments?.length !== current.assignments.length + 1) {
+        outcome.textContent = error || "Coverage could not be verified. Close and recalculate.";
+        return;
+      }
+      const assignments = (r) => new Map(r.assignments.map((a) => [a.positionId, a.personId]));
+      const before = assignments(current), after = assignments(trial);
+      const changed = model.positions.filter((p) => before.get(p.id) !== after.get(p.id));
+      outcome.replaceChildren(
+        el("p", { class: "option-total" }, `${trial.assignments.length}/${model.positions.length} filled · ${counted(trial.objective.changes, "reference change")}`),
+        el("p", {}, `Current proposal: ${current.assignments.length} filled · ${counted(current.objective.changes, "reference change")}`),
+        el("h3", {}, "Compared with the current proposal"),
+        el("ul", {}, changed.map((p) => el("li", {},
+          el("strong", {}, distinct(model.positions, p.id)), " · ", distinct(model.blocks, p.blockId),
+          el("span", {}, person(before.get(p.id)), " → ", person(after.get(p.id)))))),
+      );
+      save.disabled = false;
+      save.onclick = () => {
+        if (id !== revision || current !== result || index !== select.selectedIndex) return;
+        dialog.close();
+        update(next);
+        result = trial;
+        render();
+        $("solve").focus();
+        message("Updated the worksheet and recalculated. The reference is unchanged.");
+      };
+    });
+  }
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    pending?.terminate();
+    save.onclick = select.onchange = dialog.onclose = null;
+    select.replaceChildren();
+    $("option-description").textContent = "";
+    outcome.replaceChildren();
+  };
+  select.onchange = preview;
+  dialog.showModal();
+  preview();
+}
+
 function renderPeople() {
   $("people-list").replaceChildren(
     ...model.people.map((person) =>
@@ -513,7 +591,7 @@ function renderPeople() {
         el(
           "div",
           {},
-          el("h4", {}, person.name),
+          el("h3", {}, person.name),
           el(
             "p",
             {},
@@ -984,6 +1062,8 @@ $("close-editor").onclick = closeEditor;
 for (const button of document.querySelectorAll("[data-view]"))
   button.onclick = () => showView(button.dataset.view);
 $("solve").onclick = calculate;
+$("compare").onclick = compareOptions;
+$("close-comparison").onclick = () => $("comparison").close();
 $("cancel").onclick = () => {
   revision++;
   stop();

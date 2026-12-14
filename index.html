@@ -11,13 +11,13 @@
       name="description"
       content="Repair a volunteer rota locally. Preserve commitments, understand staffing shortages, and review every change."
     />
-    <title>Muster</title>
-    <link rel="icon" href="./favicon.svg?v=0.2.2-dev.0" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=0.2.2-dev.0&amp;ui=staffing-review-1" />
+    <title>Muster · Volunteer rota repair</title>
+    <link rel="icon" href="./favicon.svg?v=0.2.2-dev.1" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css?v=0.2.2-dev.1" />
   </head>
   <body>
     <header class="masthead">
-      <a href="./" class="brand" aria-label="Muster home">Muster</a><p class="masthead-purpose">Repair the rota. Keep the commitments.</p>
+      <a href="./" class="brand" aria-label="Muster home">Muster</a><p class="masthead-purpose">Volunteer rota repair</p>
     </header>
     <main>
       <div
@@ -67,6 +67,7 @@
           <div class="solve-bar">
             <div class="proposal-summary"><span class="proposal-label">Proposal</span><p id="result-status" role="status" aria-live="polite">No current proposal.</p></div>
             <div class="actions">
+              <button id="compare" aria-haspopup="dialog" hidden>Compare options</button>
               <button id="cancel" hidden>Cancel</button
               ><button class="primary" id="solve">Calculate repair</button>
             </div>
@@ -74,6 +75,7 @@
           <div class="worksheet">
             <div>
               <div
+                role="region"
                 class="table-wrap"
                 tabindex="0"
                 aria-label="Staffing worksheet"
@@ -102,7 +104,7 @@
               </div>
             </div>
             <aside id="explanation" class="explanation">
-              <h3>No current proposal</h3>
+              <h2>No current proposal</h2>
               <p>Calculate after editing the rota.</p>
             </aside>
           </div>
@@ -110,7 +112,7 @@
         <section id="people-view" hidden>
           <div class="section-heading">
             <div>
-              <h3>People & availability</h3>
+              <h2>People & availability</h2>
               <p>
                 Confirm availability with volunteers before adopting a proposal.
               </p>
@@ -122,7 +124,7 @@
         <section id="setup-view" hidden>
           <div class="section-heading">
             <div>
-              <h3>Roles & time blocks</h3>
+              <h2>Roles & time blocks</h2>
               <p id="block-rule">
                 Named blocks must not overlap. Add shift times to check
                 overlaps.
@@ -132,12 +134,12 @@
           </div>
           <div class="setup-columns">
             <div>
-              <h4>Roles</h4>
+              <h3>Roles</h3>
               <div id="roles-list"></div>
               <button id="add-role">+ Add role</button>
             </div>
             <div>
-              <h4>Time blocks</h4>
+              <h3>Time blocks</h3>
               <div id="blocks-list"></div>
               <button id="add-block">+ Add block</button>
               <button id="add-times">Add shift times</button>
@@ -188,6 +190,19 @@
         </details>
       </footer>
     </main>
+    <dialog id="comparison" aria-labelledby="option-heading">
+      <h2 id="option-heading">Cover one more position</h2>
+      <p>Each option changes one volunteer’s availability or assignment limit. Locks stay fixed.</p>
+      <label for="option-choice">What if you made this change?</label>
+      <select id="option-choice" autofocus></select>
+      <p id="option-description"></p>
+      <div id="option-outcome" role="status" aria-live="polite" aria-atomic="true"></div>
+      <p>Check with the volunteer first. Saving changes the worksheet only. Muster never sends messages.</p>
+      <div class="dialog-actions">
+        <button id="close-comparison">Close preview</button>
+        <button id="save-option" class="primary" disabled>Save confirmed change</button>
+      </div>
+    </dialog>
     <dialog id="editor" aria-labelledby="editor-title">
       <form id="editor-form">
         <div class="dialog-heading">
@@ -217,6 +232,6 @@
       >This worksheet needs JavaScript to calculate assignments
       locally.</noscript
     >
-    <script type="module" src="./src/app.js?v=0.2.2-dev.0&amp;ui=staffing-review-1"></script>
+    <script type="module" src="./src/app.js?v=0.2.2-dev.1"></script>
   </body>
 </html>
